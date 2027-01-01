@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>シマエナガ健康手帳</title>
+<meta name="claude:search" content="血圧、脈拍、体重、体温、排便を毎日記録する健康手帳アプリ。表とグラフ、検査結果、薬、手術やアレルギーの記録、バックアップができる。水色のパステルカラーとシマエナガのキャラクター。">
+<style>
+:root{--bg:#e6f5fc;--card:#fff;--ink:#31536b;--sub:#64849a;--line:#c5e4f3;--blue:#9fd8f2;--pink:#e98ba6;--teal:#3b9fc4;box-sizing:border-box;color-scheme:light;padding-top:env(safe-area-inset-top,0);padding-bottom:env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#142835;--card:#1d3747;--ink:#e3f4fd;--sub:#a3c3d6;--line:#34586e;--blue:#356b86;--teal:#7fcbe8;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#142835;--card:#1d3747;--ink:#e3f4fd;--sub:#a3c3d6;--line:#34586e;--blue:#356b86;--teal:#7fcbe8;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:500 16px/1.6 "Hiragino Maru Gothic ProN",sans-serif}
+main{max-width:640px;margin:auto;padding:12px 12px 140px}
+header{display:flex;align-items:center;gap:12px}h1{font-size:21px;margin:0}header p{margin:0;font-size:13px;color:var(--sub)}
+h2{font-size:16px;margin:0 0 8px}section{background:var(--card);border-radius:22px;padding:16px;margin-top:12px}
+label{display:block;font-size:13px;color:var(--sub);min-width:0}
+input,select,textarea{width:100%;font:inherit;color:var(--ink);background:var(--card);border:2px solid var(--line);border-radius:12px;padding:8px;margin:2px 0 8px;min-width:0}
+.row{display:flex;gap:8px}.row>*{flex:1}
+button{font:700 15px "Hiragino Maru Gothic ProN",sans-serif;color:var(--ink);background:var(--blue);border:0;border-radius:99px;padding:11px 16px;cursor:pointer}
+button:focus-visible{outline:3px solid var(--teal)}.wide{width:100%}
+nav{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(5,1fr);gap:2px;background:var(--card);border-top:2px solid var(--line);padding:6px 4px calc(6px + env(safe-area-inset-bottom,0px))}
+nav button{background:none;padding:5px 0;font-size:13px}nav button.on{background:var(--blue)}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:13px;white-space:nowrap}th,td{border-bottom:1px solid var(--line);padding:6px;text-align:center}
+.item{border-top:2px dotted var(--line);padding:10px 0;white-space:pre-wrap;overflow-wrap:anywhere}.item img{max-width:100%;border-radius:12px}
+.small{font-size:13px;color:var(--sub)}.del{background:none;font-size:13px;color:var(--sub);text-decoration:underline;padding:4px}
+svg.g{width:100%;height:auto}#msg{position:fixed;bottom:130px;left:16px;right:16px;background:var(--ink);color:var(--bg);border-radius:14px;padding:10px;text-align:center}#msg:empty{display:none}
+input[inputmode=decimal]{font-size:16px;font-weight:700;text-align:center;padding:6px 2px}
+</style></head><body>
+<main>
+<header>
+<svg width="76" height="70" viewBox="0 0 76 70" role="img" aria-label="シマエナガ"><path d="M55 42l19 20-7 3-19-17z" fill="#4a4a55"/><ellipse cx="36" cy="36" rx="29" ry="27" fill="#fff" stroke="#9fd8f2" stroke-width="2"/><path d="M52 27q17 9 9 27-13-6-13-19z" fill="#c99f9a"/><circle cx="24" cy="32" r="3.8" fill="#222"/><circle cx="43" cy="32" r="3.8" fill="#222"/><path d="M30 36h7l-3.5 5z" fill="#333"/><ellipse cx="17" cy="41" rx="5" ry="3" fill="#f7bccb"/><ellipse cx="50" cy="41" rx="5" ry="3" fill="#f7bccb"/><path d="M28 62v6M43 62v6" stroke="#4a4a55" stroke-width="3"/></svg>
+<div><h1>シマエナガ健康手帳</h1><p id="hello">今日も記録できたらうれしいな</p></div>
+</header>
+<div id="view"></div>
+</main>
+<div id="msg" role="status"></div>
+<nav id="nav"></nav>
+<script>
+const KEY='shima-health-v1',$=s=>document.querySelector(s);
+const blank=()=>({days:{},exams:[],meds:[],history:[],plans:[],checks:[{id:'bm',label:'お通じがあった'},{id:'walk',label:'8000歩以上歩いた'},{id:'water',label:'2L以上水を飲んだ'}]});
+let D=blank(),tab='記録',canSave=true,range=1,editing=null;
+try{const s=localStorage.getItem(KEY);if(s)D=Object.assign(blank(),JSON.parse(s))}catch(e){canSave=false}
+const now=()=>new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);
+let day=now();
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+function say(t){$('#msg').textContent=t;clearTimeout(say.t);say.t=setTimeout(()=>$('#msg').textContent='',3500)}
+function save(){try{if(!canSave)throw 0;localStorage.setItem(KEY,JSON.stringify(D));say('保存しました');return true}catch(e){say('保存できませんでした。容量か端末の設定を確認してください');return false}}
+const inp=(id,l,v,type='number',ex='')=>`<label>${l}<input id="${id}" type="${type}" ${type=='number'?'inputmode="decimal" step="0.1"':''} value="${esc(v)}" ${ex}></label>`;
+const one=(k,l,d)=>`<p class="small">${l}</p><div class="row">${inp(k+'h','最高 mmHg',d[k+'h'])}${inp(k+'l','最低 mmHg',d[k+'l'])}${inp(k+'p','脈拍 回/分',d[k+'p'])}</div>`;
+const bp=(k,n,d)=>`<h2>${n}の血圧</h2>${one(k,'1回目',d)}${one(k+'2','2回目',d)}`;
+const G=(d,key)=>{if(!/^[ab][hlp]$/.test(key))return +d[key]||null;const a=[+d[key],+d[key[0]+'2'+key[1]]].filter(v=>v);return a.length?Math.round(a.reduce((x,y)=>x+y)/a.length*10)/10:null};
+const since=()=>{if(!range)return '';const t=new Date(now());const m=t.getUTCMonth()-range,n=new Date(Date.UTC(t.getUTCFullYear(),m,1));n.setUTCDate(Math.min(t.getUTCDate(),new Date(Date.UTC(t.getUTCFullYear(),m+1,0)).getUTCDate()));return n.toISOString().slice(0,10)};
+const fix=v=>v===''||v==null?'':Number(v).toFixed(1);
+const dates=()=>Object.keys(D.days).sort();
+function chart(title,unit,series){
+ const ds=dates().filter(d=>d>=since()&&series.some(s=>G(D.days[d],s[0]))),vals=series.flatMap(s=>ds.map(d=>G(D.days[d],s[0]))).filter(v=>v);
+ if(!vals.length)return `<section><h2>${title}</h2><p class="small">この期間の記録はありません。</p></section>`;
+ const lo=Math.floor(Math.min(...vals)-2),hi=Math.ceil(Math.max(...vals)+2);
+ const t=d=>Date.parse(d),a=t(ds[0]),b=t(ds.at(-1));
+ const x=d=>a==b?180:42+(t(d)-a)/(b-a)*286,y=v=>12+(hi-v)/(hi-lo)*150;
+ let s='';for(let i=0;i<5;i++){const v=lo+(hi-lo)*i/4;s+=`<path d="M36 ${y(v)}H336" stroke="var(--line)"/><text x="32" y="${y(v)+4}" text-anchor="end">${Math.round(v)}</text>`}
+ series.forEach(([k,,c,dash])=>{const p=ds.filter(d=>G(D.days[d],k)).map(d=>[x(d),y(G(D.days[d],k))]);
+  s+=`<polyline fill="none" stroke="${c}" stroke-width="2.5" ${dash?'stroke-dasharray="5 4"':''} points="${p.join(' ')}"/>`+p.map(q=>`<circle cx="${q[0]}" cy="${q[1]}" r="3" fill="${c}"/>`).join('')});
+ return `<section><h2>${title}（${unit}）</h2><svg class="g" viewBox="0 0 344 184" font-size="11" fill="var(--sub)">${s}<text x="36" y="180">${ds[0].slice(5)}</text><text x="336" y="180" text-anchor="end">${ds.at(-1).slice(5)}</text></svg><p class="small">${series.map(s=>`<span style="color:${s[2]}">${s[3]?'┅':'━'} ${s[1]}</span>`).join('　')}</p></section>`}
+const list=(k,f)=>D[k].map((r,i)=>[r,i]).sort((a,b)=>(b[0].date||'').localeCompare(a[0].date||'')).map(([r,i])=>`<div class="item">${f(r)}<div>${k=='meds'||k=='history'||k=='exams'?`<button class="del" data-edit="${k}:${i}">変更</button>　`:''}<button class="del" data-del="${k}:${i}">削除</button></div></div>`).join('')||'<p class="small">まだ記録はありません。</p>';
+const cancel=()=>editing!=null?' <button class="del" id="cancel">変更をやめる</button>':'';
+const V={
+'まとめ'(){const ds=dates().reverse();
+const avg=k=>{const a=ds.map(d=>D.days[d]).filter(d=>G(d,k+'h')&&G(d,k+'l')).slice(0,7);const m=s=>Math.round(a.reduce((t,d)=>t+G(d,k+s),0)/a.length);return a.length?`${m('h')}/${m('l')} mmHg（${a.length}日分の平均）`:'記録なし'};
+const last=k=>{const d=ds.find(d=>D.days[d][k]);return d?`${esc(D.days[d][k])}（${esc(d)}）`:'記録なし'};
+const items=(a,f)=>a.map(x=>`<div class="item">${f(x)}</div>`).join('')||'<p class="small">登録なし</p>';
+const next=D.plans.filter(x=>x.date>=now()).sort((a,b)=>a.date.localeCompare(b.date)).slice(0,3);
+return `<section><h2>次の予定</h2>${items(next,x=>`${esc(x.date)} ${esc(x.time)}　${esc(x.title)}`)}</section>
+<section><h2>アレルギー</h2>${items(D.history.filter(x=>x.kind=='アレルギー'),x=>esc(x.note)+' <span class="small">'+esc(x.when)+'</span>')}</section>
+<section><h2>服用中の薬</h2>${items(D.meds.filter(x=>!x.end||x.end>=now()),x=>`<b>${esc(x.name)}</b>　${esc(x.use)}${x.caution?'\n注意：'+esc(x.caution):''}`)}</section>
+<section><h2>薬で出た症状</h2>${items(D.meds.filter(x=>x.symptom),x=>`<b>${esc(x.name)}</b> <span class="small">${esc(x.date)}〜${esc(x.end)}</span>\n${esc(x.symptom)}`)}</section>
+<section><h2>病歴・手術・輸血など</h2>${items(D.history.filter(x=>x.kind!='アレルギー'),x=>`<b>${esc(x.kind)}</b> ${esc(x.when)}\n${esc(x.note)}`)}</section>
+<section><h2>最近の体の記録</h2><p>朝の血圧：${avg('a')}<br>夜の血圧：${avg('b')}<br>体重kg：${last('w')}<br>体温℃：${last('t')}</p>${items(ds.filter(d=>D.days[d].memo).slice(0,5),d=>`<span class="small">${esc(d)}</span>\n${esc(D.days[d].memo)}`)}</section>`},
+'予定'(){return `<section><h2>通院・検診の予定を追加</h2>${inp('pd','日付',now(),'date')}${inp('pt','時刻','09:00','time')}${inp('pn','病院名・内容','','text')}<button class="wide" id="sp">予定を保存</button></section>
+<section><h2>予定の一覧</h2>${list('plans',x=>`<b>${esc(x.date)} ${esc(x.time)}</b>\n${esc(x.title)}`)}</section>
+<section><h2>通知の使い方</h2><p class="small" style="white-space:pre-line">通知はスマホのカレンダーが出します。
+1. 通院の予定を上で保存します。薬の時間は、スマホのアラームを使ってください。
+2. 下のボタンを押し、ファイルを保存します。
+3. 保存した health-reminders.ics を開き、カレンダーに追加します。
+通院は前日と2時間前に通知されます。同期の設定によっては、予定が外部に保存されます。</p><button class="wide" id="ics">通知用のカレンダーファイルを作る</button><p id="icsst" role="status"></p></section>`},
+'記録'(){const d=D.days[day]||{};return `<section>${inp('day','日付',day,'date')}${bp('a','朝',d)}${bp('b','夜',d)}
+<div class="row">${inp('w','体重 kg',d.w)}${inp('t','体温 ℃',d.t)}</div>
+${D.checks.map((c,n)=>`<label style="font-size:16px;color:var(--ink);padding:6px 0 10px"><input type="checkbox" id="ck${n}" ${d[c.id]=='あり'?'checked':''} style="width:22px;height:22px;margin:0 8px 0 0;vertical-align:-5px">${esc(c.label)}</label>`).join('')}
+<details style="margin-bottom:10px"><summary class="small">チェック項目を変える（最大5個）</summary>${[0,1,2,3,4].map(n=>inp('cl'+n,'項目'+(n+1),D.checks[n]?.label,'text','maxlength="20"')).join('')}<p class="small">使わない欄は空にしてください。名前を変えると新しい項目になり、前の名前で付けたチェックは表に出なくなります。</p><button id="sc">項目を保存</button></details>
+<label>症状・体調のメモ<textarea id="memo" rows="3" placeholder="頭痛、めまい、よく眠れた など">${esc(d.memo)}</textarea></label>
+<button class="wide" id="sd">この日の記録を保存</button></section>`},
+'表'(){const s=(d,k)=>d[k+'h']||d[k+'l']||d[k+'p']?`${esc(d[k+'h']||'-')}/${esc(d[k+'l']||'-')} <span class="small">脈${esc(d[k+'p']||'-')}</span>`:'';const c=(d,k)=>[s(d,k),s(d,k+'2')].filter(v=>v).join('<br>')||'-';
+return `<section><h2>毎日の記録</h2><p class="small">日付を押すと直せます。</p><div class="scroll"><table><tr><th>日付</th><th>朝<br>mmHg</th><th>夜<br>mmHg</th><th>体重<br>kg</th><th>体温<br>℃</th>${D.checks.map(c=>`<th>${esc(c.label)}</th>`).join('')}<th>メモ</th></tr>${dates().reverse().map(k=>{const d=D.days[k];return `<tr><td><button class="del" data-day="${esc(k)}">${esc(k.slice(2).replaceAll('-','/'))}</button></td><td>${c(d,'a')}</td><td>${c(d,'b')}</td><td>${esc(d.w||'-')}</td><td>${esc(d.t||'-')}</td>${D.checks.map(c=>`<td>${d[c.id]=='あり'?'✓':'-'}</td>`).join('')}<td style="text-align:left;white-space:pre-wrap;min-width:160px">${esc(d.memo||'-')}</td></tr>`}).join('')}</table></div></section>`},
+'グラフ'(){return `<section><p class="small">血圧は、朝・夜それぞれ2回の平均です（1回だけの日はその値）。</p><label>表示する期間<select id="range">${[[1,'1か月'],[12,'1年'],[0,'すべて']].map(([v,l])=>`<option value="${v}" ${range==v?'selected':''}>${l}</option>`).join('')}</select></label></section>`
++chart('朝の血圧','mmHg',[['ah','最高','var(--pink)'],['al','最低','var(--teal)']])+chart('夜の血圧','mmHg',[['bh','最高','var(--pink)'],['bl','最低','var(--teal)']])+chart('体重','kg',[['w','体重','var(--teal)']])},
+'検査'(){const c=editing!=null?D.exams[editing]:{};return `<section><h2>${editing!=null?'検査結果を変更':'検査結果を追加'}</h2>${inp('ed','受けた日',editing!=null?c.date:now(),'date')}${inp('en','病院・検診の名前',c.name,'text')}
+${c.img?'<p class="small">登録済みの写真は、新しく選ばなければそのまま残ります。</p>':''}<label>結果の写真（任意）<input id="photo" type="file" accept="image/*"></label>
+<div><button class="wide" id="ai">AIで写真を読み取る</button><p class="small">押すと写真がAI（Claude、Anthropic社）に送られます。氏名・生年月日・番号は、隠して撮るのがおすすめです。</p><p class="small" id="aist" role="status"></p></div>
+<label>項目と数値（1行に1項目）<textarea id="et" rows="6" placeholder="HbA1c 5.6 %&#10;LDL 118 mg/dL">${esc(c.text)}</textarea></label>
+<p class="small">写真の文字を読み取るには、iPhoneなら写真アプリで文字を長押ししてコピーし、上の欄に貼り付けてください。貼った内容は確認してから保存しましょう。</p>
+<button class="wide" id="se">${editing!=null?'変更を保存':'検査結果を保存'}</button>${cancel()}</section><section><h2>検査結果の一覧</h2>${list('exams',r=>`<b>${esc(r.date)}　${esc(r.name)}</b><table>${r.text.split('\n').filter(l=>l.trim()).map(l=>{const m=l.trim().match(/^(.*?)[\s:：]+([<>＜＞]?\d.*)$/);return `<tr><td style="text-align:left;white-space:normal">${esc(m?m[1]:l)}</td><td>${esc(m?m[2]:'')}</td></tr>`}).join('')}</table>${/^data:image\/jpeg;base64,[\w+\/=]+$/.test(r.img)?`<details><summary>写真を見る</summary><img src="${r.img}" alt="検査結果の写真"></details>`:''}`)}</section>`},
+'薬'(){const c=editing!=null?D.meds[editing]:{};return `<section><h2>${editing!=null?'薬を変更':'薬を追加'}</h2><label>お薬手帳などの写真から読み取る<input id="photo" type="file" accept="image/*"></label><button class="wide" id="aim">AIで写真を読み取る</button><p class="small">押すと写真がAI（Claude、Anthropic社）に送られます。氏名などは隠して撮ってください。</p><p class="small" id="aist" role="status"></p><div id="found"></div>${inp('mn','薬の名前',c.name,'text')}${inp('mu','量と飲み方（例：5mg 朝食後1錠）',c.use,'text')}${inp('mf','何のための薬・病院名',c.for,'text')}<div class="row">${inp('md','開始日',editing!=null?c.date:now(),'date')}${inp('me','終了日',c.end,'date')}</div><label>注意事項<textarea id="mc" rows="3">${esc(c.caution)}</textarea></label><label>自分に出た症状<textarea id="ms" rows="2" placeholder="眠れなかった など">${esc(c.symptom)}</textarea></label><button class="wide" id="sm">${editing!=null?'変更を保存':'薬を保存'}</button>${cancel()}</section><section><h2>薬の記録</h2>${list('meds',r=>`<b>${esc(r.name)}</b>　${r.end?'終了':'服用中'}\n${esc(r.use)}\n${esc(r.for)}\n<span class="small">${esc(r.date)} 〜 ${esc(r.end)}</span>${r.caution?'\n注意：'+esc(r.caution):''}${r.symptom?'\n出た症状：'+esc(r.symptom):''}`)}</section>`},
+'病歴'(){const c=editing!=null?D.history[editing]:{};return `<section><h2>${editing!=null?'内容を変更':'病院で聞かれることを追加'}</h2><label>種類<select id="hk">${['手術','輸血','アレルギー','入院','病気・けが','予防接種','家族の病気','血液型','その他'].map(o=>`<option ${c.kind==o?'selected':''}>${o}</option>`).join('')}</select></label>${inp('hd','いつ（例：2015年春ごろ、10歳のとき）',c.when,'text')}<label>内容<textarea id="hn" rows="3">${esc(c.note)}</textarea></label><button class="wide" id="sh">${editing!=null?'変更を保存':'病歴を保存'}</button>${cancel()}</section><section><h2>受診のときに見せる一覧</h2>${list('history',r=>`<b>${esc(r.kind)}</b>　${esc(r.when)}\n${esc(r.note)}`)}</section>`},
+'保存'(){return `<section><h2>バックアップ</h2><p>記録はこの端末のブラウザの中に保存されます。機種変更やブラウザのデータ削除で消えるので、月に1回はバックアップしてください。</p><button class="wide" id="ex">バックアップを書き出す</button><p class="small">ファイルには健康情報がそのまま入ります。保管場所に気をつけてください。</p><textarea id="out" rows="4" hidden readonly></textarea></section><section><h2>バックアップから戻す</h2><p class="small">今の記録は、選んだファイルの内容に置き換わります。</p><input type="file" id="im" accept=".json,application/json"></section>`}
+};
+function dlFile(name,data){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data]));a.download=name;document.body.append(a);a.click();a.remove()}
+function draw(){$('#view').innerHTML=(canSave?'':'<section>この表示では保存できません。ブラウザの設定を確認してください。</section>')+V[tab]();
+ $('#nav').innerHTML=Object.keys(V).map(k=>`<button data-tab="${k}" class="${k==tab?'on':''}">${k}</button>`).join('');
+ if(!window.claude){document.querySelectorAll('#ai,#aim,#ai+p,#aim+p').forEach(x=>x.hidden=true);if(tab=='薬')$('#photo').parentElement.hidden=true}}
+let sampler=null;
+function ics(){const c=s=>String(s||'').replace(/[\\;,]/g,'\\$&').replace(/\r?\n/g,'\\n'),n=s=>s.replace(/[-:]/g,''),today=now(),stamp=new Date().toISOString().replace(/[-:]|\.\d+/g,'');
+ const ev=[],add=(uid,start,title,extra,alarms)=>ev.push('BEGIN:VEVENT','UID:'+uid+'@shima','DTSTAMP:'+stamp,'DTSTART:'+start,'DURATION:PT30M','SUMMARY:'+c(title),...extra,...alarms.flatMap(a=>['BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+c(title),'TRIGGER:'+a,'END:VALARM']),'END:VEVENT');
+ D.plans.filter(x=>x.date>=today).forEach(x=>add('plan-'+x.date+n(x.time),n(x.date)+'T'+n(x.time||'09:00')+'00',x.title,[],['-P1D','-PT2H']));
+ return ev.length?['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//shima//health//JA',...ev,'END:VCALENDAR'].join('\r\n'):''}
+let found=[];
+async function readPhoto(b){const med=b.id=='aim',f=$('#photo').files[0];if(!f)return say('先に写真を選んでください');
+ if(!b.dataset.sure){b.dataset.sure=1;b.textContent='写真を送ります。もう一度押して実行';return}
+ b.disabled=true;b.textContent='読み取り中…';const st=$('#aist');st.textContent='';
+ try{const sampler=window.claude?await claude.use('sample'):null;if(!sampler)throw {code:'この画面ではAIを使えません'};
+  const url=await shrink(f,1600),blob=new Blob([Uint8Array.from(atob(url.split(',')[1]),c=>c.charCodeAt(0))],{type:'image/jpeg'}),opt={images:blob,cache:false};
+  const rule='画像に書かれた内容だけを使い、推測しないでください。読めない所は「読めない」と書いてください。氏名、生年月日、ID番号は書かないでください。';
+  if(med){const j=await sampler.json('お薬手帳や薬の説明書の画像です。薬を次のJSON配列だけで返してください。[{"name":"薬の名前","use":"量と飲み方","for":"効能や病院名","caution":"注意事項（書かれていなければ空欄）"}] '+rule,opt);
+   found=Array.isArray(j)?j:[];$('#found').innerHTML=found.map((m,i)=>`<div class="item"><b>${esc(m.name)}</b>\n${esc(m.use)}\n${esc(m.for)}\n${m.caution?'注意：'+esc(m.caution)+'\n':''}<button data-use="${i}">入力欄に入れる</button></div>`).join('');st.textContent=found.length?'下の候補を原本と見比べ、1つずつ入力欄に入れて保存してください。':'薬が見つかりませんでした。'}
+  else{const res=await sampler('検査結果の画像です。検査項目を1行に1つ「項目名 値 単位（基準値）」の形で、説明文なしで書き出してください。'+rule,opt);
+   $('#et').value+=($('#et').value?'\n':'')+res.text;st.textContent=res.truncated?'途中までです。写真を分けて読み取ってください。':'原本と見比べて確認してから保存してください。'}}
+ catch(e){st.textContent='読み取れませんでした（'+(e&&e.code||'画像エラー')+'）。'}
+ b.disabled=false;delete b.dataset.sure;b.textContent='AIで写真を読み取る'}
+const val=id=>$('#'+id).value.trim();
+function add(k,r){const old=D[k].slice();if(editing!=null&&(k=='meds'||k=='history'||k=='exams'))D[k][editing]=r;else D[k].push(r);if(save()){editing=null;draw()}else D[k]=old}
+const shrink=(f,max=1100)=>new Promise((ok,no)=>{const i=new Image(),u=URL.createObjectURL(f);i.onload=()=>{const r=Math.min(1,max/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*r;c.height=i.height*r;c.getContext('2d').drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL('image/jpeg',.65))};i.onerror=no;i.src=u});
+document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;document.activeElement?.blur?.();
+ if(b.dataset.edit){const[k,i]=b.dataset.edit.split(':');editing=+i;draw();scrollTo(0,0)}
+ else if(b.id=='cancel'){editing=null;draw()}
+ else if(b.dataset.tab){editing=null;tab=b.dataset.tab;draw();scrollTo(0,0)}
+ else if(b.dataset.day){day=b.dataset.day;tab='記録';draw();scrollTo(0,0)}
+ else if(b.dataset.del){if(!b.dataset.sure){b.dataset.sure=1;b.textContent='もう一度押すと削除';return}const[k,i]=b.dataset.del.split(':');D[k].splice(+i,1);editing=null;save();draw()}
+ else if(b.id=='sd'){const r={...D.days[day]};for(const k of ['ah','al','ap','a2h','a2l','a2p','bh','bl','bp','b2h','b2l','b2p','w','t'])r[k]=val(k);r.w=fix(r.w);r.t=fix(r.t);D.checks.forEach((c,n)=>r[c.id]=$('#ck'+n).checked?'あり':'');r.memo=val('memo');
+  if(!['ah','al','ap','a2h','a2l','a2p','bh','bl','bp','b2h','b2l','b2p','w','t','memo',...D.checks.map(c=>c.id)].some(k=>r[k]))return say('数値を入力するか、チェックやメモを入れてください');D.days[day]=r;if(save()){draw();$('#hello').textContent='記録ありがとう。おつかれさま！'}}
+ else if(b.id=='sc'){const keep=[...document.querySelectorAll('#view input[inputmode],#memo')].map(x=>[x.id,x.value]),old=D.checks;
+  D.checks=[0,1,2,3,4].map(n=>val('cl'+n)).map((l,n)=>l&&(old.find(c=>c.label==l)||{id:'c'+Date.now()+n,label:l})).filter(v=>v);
+  if(save()){draw();keep.forEach(([id,v])=>$('#'+id).value=v)}else D.checks=old}
+ else if(b.id=='se'){let img=editing!=null?D.exams[editing].img:'';const f=$('#photo').files[0];if(f){try{img=await shrink(f)}catch(x){return say('この写真は読み込めませんでした')}}if(!val('et')&&!img)return say('数値か写真を入れてください');add('exams',{date:val('ed'),name:val('en'),text:val('et'),img})}
+ else if(b.id=='sm'){if(!val('mn'))return say('薬の名前を入力してください');add('meds',{name:val('mn'),use:val('mu'),for:val('mf'),caution:val('mc'),symptom:val('ms'),date:val('md'),end:val('me')})}
+ else if(b.id=='sh'){if(!val('hn'))return say('内容を入力してください');add('history',{kind:val('hk'),when:val('hd'),note:val('hn')})}
+ else if(b.id=='ai'||b.id=='aim')readPhoto(b);
+ else if(b.dataset.use){const m=found[b.dataset.use];$('#mn').value=m.name||'';$('#mu').value=m.use||'';$('#mf').value=m.for||'';$('#mc').value=m.caution||'';$('#mn').scrollIntoView({block:'center'})}
+ else if(b.id=='sp'){if(!val('pn')||!val('pd'))return say('日付と内容を入力してください');add('plans',{date:val('pd'),time:val('pt'),title:val('pn')})}
+ else if(b.id=='ics'){const st=$('#icsst'),data=ics();if(!data){st.textContent='これからの予定がありません。先に登録してください。';return}
+  st.textContent='ファイルを作っています…';try{const dl=window.claude?await claude.use('downloads'):{save:async o=>dlFile(o.filename,o.data)};if(!dl)throw {code:'unavailable'};await dl.save({filename:'health-reminders.ics',data});st.textContent='保存しました。ファイルを開いてカレンダーに追加してください。'}
+  catch(x){st.textContent='ファイルを保存できませんでした（'+(x&&x.code||'不明')+'）。ブラウザでこのページを開いて、もう一度試してください。'}}
+ else if(b.id=='ex'){const data=JSON.stringify(D);const dl=window.claude?await claude.use('downloads'):{save:async o=>dlFile(o.filename,o.data)};
+  if(dl){try{await dl.save({filename:`health-backup-${now()}.json`,data});say('バックアップを書き出しました')}catch(x){say('書き出しは完了していません')}}
+  else{const o=$('#out');o.hidden=false;o.value=data;o.select();say('全文をコピーして保管してください')}}
+});
+document.addEventListener('change',async e=>{const t=e.target;
+ if(t.id=='day'&&t.value){day=t.value;draw()}
+ if(t.id=='range'){range=+t.value;draw()}
+ if(t.id=='im'&&t.files[0]){try{const j=JSON.parse(await t.files[0].text());if(!j.days||!['exams','meds','history'].every(k=>Array.isArray(j[k])))throw 0;if(['plans','checks'].some(k=>j[k]&&!Array.isArray(j[k])))throw 0;const old=D;D=Object.assign(blank(),j);if(save()){say('バックアップから戻しました')}else D=old}catch(x){say('このファイルは読み込めませんでした')}t.value=''}
+});
+draw();
+</script></body></html>
